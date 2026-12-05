@@ -1,81 +1,14 @@
-Below is the complete, production-ready **AXON** short URL web application built entirely with PHP, MySQL, TailwindCSS, Phosphor Icons, DM Sans, and Mona Sans Wide, with zero code comments in any file.
+Here are the updated files for **PageGD ShortURL** with all requested changes applied and zero code comments across every file.
 
-### Project Structure
-
-```text
-axon/
-├── .htaccess
-├── api.php
-├── analytics.php
-├── config/
-│   └── database.php
-├── dashboard.php
-├── database.sql
-├── includes/
-│   ├── footer.php
-│   ├── functions.php
-│   └── header.php
-├── index.php
-├── login.php
-├── logout.php
-├── profile.php
-├── redirect.php
-├── register.php
-└── router.php
-```
-
----
-
-### 1. `database.sql`
-
-```sql
-CREATE DATABASE IF NOT EXISTS axon_shortener CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
-USE axon_shortener;
-
-CREATE TABLE IF NOT EXISTS users (
-    id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
-    name VARCHAR(100) NOT NULL,
-    email VARCHAR(191) NOT NULL UNIQUE,
-    password_hash VARCHAR(255) NOT NULL,
-    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-
-CREATE TABLE IF NOT EXISTS short_urls (
-    id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
-    user_id INT UNSIGNED NULL,
-    short_code VARCHAR(32) NOT NULL UNIQUE,
-    original_url TEXT NOT NULL,
-    title VARCHAR(180) NULL,
-    clicks INT UNSIGNED NOT NULL DEFAULT 0,
-    is_active TINYINT(1) NOT NULL DEFAULT 1,
-    expires_at DATETIME NULL,
-    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-    INDEX idx_short_code (short_code),
-    INDEX idx_user_id (user_id),
-    CONSTRAINT fk_short_urls_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-
-CREATE TABLE IF NOT EXISTS url_clicks (
-    id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
-    short_url_id INT UNSIGNED NOT NULL,
-    ip_address VARCHAR(45) NULL,
-    user_agent VARCHAR(512) NULL,
-    referer VARCHAR(512) NULL,
-    device_type VARCHAR(32) NOT NULL DEFAULT 'Desktop',
-    browser VARCHAR(64) NOT NULL DEFAULT 'Other',
-    clicked_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-    INDEX idx_short_url_id (short_url_id),
-    INDEX idx_clicked_at (clicked_at),
-    CONSTRAINT fk_url_clicks_url FOREIGN KEY (short_url_id) REFERENCES short_urls(id) ON DELETE CASCADE
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-```
-
----
-
-### 2. `.htaccess`
+### 1. `.htaccess`
 
 ```apache
 RewriteEngine On
+RewriteCond %{REQUEST_FILENAME} !-f
+RewriteCond %{REQUEST_FILENAME} !-d
+RewriteCond %{REQUEST_FILENAME}.php -f
+RewriteRule ^([a-zA-Z0-9_-]+)/?$ $1.php [L,QSA]
+
 RewriteCond %{REQUEST_FILENAME} !-f
 RewriteCond %{REQUEST_FILENAME} !-d
 RewriteRule ^([a-zA-Z0-9_-]{2,32})/?$ redirect.php?c=$1 [L,QSA]
@@ -83,7 +16,7 @@ RewriteRule ^([a-zA-Z0-9_-]{2,32})/?$ redirect.php?c=$1 [L,QSA]
 
 ---
 
-### 3. `router.php`
+### 2. `router.php`
 
 ```php
 <?php
@@ -95,7 +28,7 @@ if ($uri !== '/' && file_exists($filePath) && !is_dir($filePath)) {
 }
 
 $trimmed = trim($uri, '/');
-if ($trimmed === '') {
+if ($trimmed === '' || $trimmed === 'index') {
     require __DIR__ . '/index.php';
     exit;
 }
@@ -117,7 +50,7 @@ require __DIR__ . '/redirect.php';
 
 ---
 
-### 4. `config/database.php`
+### 3. `config/database.php`
 
 ```php
 <?php
@@ -135,7 +68,7 @@ if ($basePath === '/' || $basePath === '\\') {
     $basePath = '';
 }
 define('BASE_URL', $protocol . '://' . $host . $basePath);
-define('APP_NAME', 'AXON');
+define('APP_NAME', 'PageGD ShortURL');
 
 function get_db(): PDO
 {
@@ -155,7 +88,7 @@ function get_db(): PDO
 
 ---
 
-### 5. `includes/functions.php`
+### 4. `includes/functions.php`
 
 ```php
 <?php
@@ -213,7 +146,7 @@ function require_auth(): void
 {
     if (!is_logged_in() || current_user() === null) {
         set_flash('error', 'Please sign in to access your workspace.');
-        header('Location: ' . BASE_URL . '/login.php');
+        header('Location: ' . BASE_URL . '/login');
         exit;
     }
 }
@@ -257,7 +190,7 @@ function is_valid_custom_slug(string $slug): bool
     return (bool)preg_match('/^[a-zA-Z0-9_-]{3,32}$/', $slug) && !is_reserved_slug($slug);
 }
 
-function generate_short_code(PDO $pdo, int $length = 6): string
+function generate_short_code(PDO $pdo, int $length = 5): string
 {
     $alphabet = '0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ';
     $maxIndex = strlen($alphabet) - 1;
@@ -317,7 +250,7 @@ function claim_guest_links(PDO $pdo, int $userId): void
         if (!empty($codes)) {
             $placeholders = implode(',', array_fill(0, count($codes), '?'));
             $params = array_merge([$userId], $codes);
-            $stmt = $pdo->prepare("UPDATE short_urls SET user_id = ? WHERE user_id IS NULL AND short_code IN ($placeholders)");
+            $stmt = $pdo->prepare("UPDATE short_urls SET user_id = ?, expires_at = NULL WHERE user_id IS NULL AND short_code IN ($placeholders)");
             $stmt->execute($params);
         }
         unset($_SESSION['guest_links']);
@@ -351,20 +284,20 @@ function json_response(array $data, int $status = 200): void
 
 ---
 
-### 6. `includes/header.php`
+### 5. `includes/header.php`
 
 ```php
 <?php
 $user = current_user();
 $flash = get_flash();
-$currentPage = basename($_SERVER['PHP_SELF']);
+$currentPage = basename($_SERVER['PHP_SELF'], '.php');
 ?>
 <!DOCTYPE html>
 <html lang="en" class="dark scroll-smooth">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title><?= e($pageTitle ?? APP_NAME . ' — Precision URL Shortener') ?></title>
+    <title><?= e($pageTitle ?? APP_NAME) ?></title>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,300..800;1,9..40,300..800&family=Mona+Sans:ital,wdth,wght@0,75..125,200..900;1,75..125,200..900&display=swap" rel="stylesheet">
@@ -399,7 +332,7 @@ $currentPage = basename($_SERVER['PHP_SELF']);
             }
         }
     </script>
-    <script src="https://cdn.jsdelivr.net/npm/qrcodejs@1.0.0/qrcode.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/qr-code-styling@1.9.2/lib/qr-code-styling.min.js"></script>
     <style>
         body {
             background-color: #050505;
@@ -459,28 +392,28 @@ $currentPage = basename($_SERVER['PHP_SELF']);
     <header class="sticky top-0 z-40 border-b border-white/[0.07] bg-obsidian/80 backdrop-blur-xl">
         <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
             <div class="flex items-center justify-between h-16 sm:h-20">
-                <a href="<?= e(BASE_URL) ?>/index.php" class="flex items-center gap-3 group">
+                <a href="<?= e(BASE_URL) ?>/" class="flex items-center gap-3 group">
                     <div class="w-10 h-10 rounded-xl bg-yellowgreen/15 border border-yellowgreen/40 flex items-center justify-center text-yellowgreen-neon group-hover:bg-yellowgreen group-hover:text-obsidian transition-all duration-300 shadow-[0_0_20px_rgba(154,205,50,0.2)]">
                         <i class="ph-bold ph-lightning text-xl"></i>
                     </div>
                     <div class="flex items-baseline gap-2">
-                        <span class="font-wide font-extrabold text-xl tracking-wider text-white">AXON</span>
-                        <span class="hidden sm:inline-block text-[10px] font-wide font-bold uppercase tracking-widest px-2 py-0.5 rounded-full bg-yellowgreen/15 text-yellowgreen-neon border border-yellowgreen/30">v2.0</span>
+                        <span class="font-wide font-extrabold text-xl tracking-wider text-white">PageGD</span>
+                        <span class="hidden sm:inline-block text-xs font-medium text-yellowgreen-neon">ShortURL</span>
                     </div>
                 </a>
 
                 <nav class="hidden md:flex items-center gap-1.5 bg-surface/90 border border-white/[0.06] rounded-full px-2 py-1.5">
-                    <a href="<?= e(BASE_URL) ?>/index.php" class="px-4 py-1.5 rounded-full text-sm font-medium transition-colors <?= $currentPage === 'index.php' ? 'bg-yellowgreen/15 text-yellowgreen-neon border border-yellowgreen/30' : 'text-zinc-400 hover:text-white' ?>">
+                    <a href="<?= e(BASE_URL) ?>/" class="px-4 py-1.5 rounded-full text-sm font-medium transition-colors <?= $currentPage === 'index' ? 'bg-yellowgreen/15 text-yellowgreen-neon border border-yellowgreen/30' : 'text-zinc-400 hover:text-white' ?>">
                         Shortener
                     </a>
                     <?php if ($user): ?>
-                        <a href="<?= e(BASE_URL) ?>/dashboard.php" class="px-4 py-1.5 rounded-full text-sm font-medium transition-colors <?= $currentPage === 'dashboard.php' ? 'bg-yellowgreen/15 text-yellowgreen-neon border border-yellowgreen/30' : 'text-zinc-400 hover:text-white' ?>">
+                        <a href="<?= e(BASE_URL) ?>/dashboard" class="px-4 py-1.5 rounded-full text-sm font-medium transition-colors <?= $currentPage === 'dashboard' ? 'bg-yellowgreen/15 text-yellowgreen-neon border border-yellowgreen/30' : 'text-zinc-400 hover:text-white' ?>">
                             Dashboard
                         </a>
-                        <a href="<?= e(BASE_URL) ?>/analytics.php" class="px-4 py-1.5 rounded-full text-sm font-medium transition-colors <?= $currentPage === 'analytics.php' ? 'bg-yellowgreen/15 text-yellowgreen-neon border border-yellowgreen/30' : 'text-zinc-400 hover:text-white' ?>">
+                        <a href="<?= e(BASE_URL) ?>/analytics" class="px-4 py-1.5 rounded-full text-sm font-medium transition-colors <?= $currentPage === 'analytics' ? 'bg-yellowgreen/15 text-yellowgreen-neon border border-yellowgreen/30' : 'text-zinc-400 hover:text-white' ?>">
                             Analytics
                         </a>
-                        <a href="<?= e(BASE_URL) ?>/profile.php" class="px-4 py-1.5 rounded-full text-sm font-medium transition-colors <?= $currentPage === 'profile.php' ? 'bg-yellowgreen/15 text-yellowgreen-neon border border-yellowgreen/30' : 'text-zinc-400 hover:text-white' ?>">
+                        <a href="<?= e(BASE_URL) ?>/profile" class="px-4 py-1.5 rounded-full text-sm font-medium transition-colors <?= $currentPage === 'profile' ? 'bg-yellowgreen/15 text-yellowgreen-neon border border-yellowgreen/30' : 'text-zinc-400 hover:text-white' ?>">
                             Settings
                         </a>
                     <?php endif; ?>
@@ -488,21 +421,21 @@ $currentPage = basename($_SERVER['PHP_SELF']);
 
                 <div class="hidden md:flex items-center gap-3">
                     <?php if ($user): ?>
-                        <a href="<?= e(BASE_URL) ?>/profile.php" class="flex items-center gap-2.5 px-3 py-1.5 rounded-full bg-surface border border-white/[0.08] hover:border-yellowgreen/40 transition-colors">
+                        <a href="<?= e(BASE_URL) ?>/profile" class="flex items-center gap-2.5 px-3 py-1.5 rounded-full bg-surface border border-white/[0.08] hover:border-yellowgreen/40 transition-colors">
                             <span class="w-7 h-7 rounded-full bg-yellowgreen/20 text-yellowgreen-neon font-wide font-bold text-xs flex items-center justify-center uppercase">
                                 <?= e(substr($user['name'], 0, 1)) ?>
                             </span>
                             <span class="text-sm font-medium text-zinc-200 max-w-[120px] truncate"><?= e($user['name']) ?></span>
                         </a>
-                        <a href="<?= e(BASE_URL) ?>/logout.php" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-sm font-medium text-zinc-400 hover:text-white hover:bg-white/[0.05] transition-colors" title="Sign out">
+                        <a href="<?= e(BASE_URL) ?>/logout" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-sm font-medium text-zinc-400 hover:text-white hover:bg-white/[0.05] transition-colors" title="Sign out">
                             <i class="ph-bold ph-sign-out text-base"></i>
                             <span>Logout</span>
                         </a>
                     <?php else: ?>
-                        <a href="<?= e(BASE_URL) ?>/login.php" class="px-4 py-2 rounded-xl text-sm font-medium text-zinc-300 hover:text-white hover:bg-white/[0.05] transition-colors">
+                        <a href="<?= e(BASE_URL) ?>/login" class="px-4 py-2 rounded-xl text-sm font-medium text-zinc-300 hover:text-white hover:bg-white/[0.05] transition-colors">
                             Sign In
                         </a>
-                        <a href="<?= e(BASE_URL) ?>/register.php" class="btn-yg inline-flex items-center gap-2 px-5 py-2.5 rounded-xl text-sm font-wide font-bold">
+                        <a href="<?= e(BASE_URL) ?>/register" class="btn-yg inline-flex items-center gap-2 px-5 py-2.5 rounded-xl text-sm font-wide font-bold">
                             <span>Get Started</span>
                             <i class="ph-bold ph-arrow-right text-sm"></i>
                         </a>
@@ -516,28 +449,28 @@ $currentPage = basename($_SERVER['PHP_SELF']);
         </div>
 
         <div id="mobileMenu" class="hidden md:hidden border-t border-white/[0.07] bg-carbon/95 backdrop-blur-xl px-4 py-4 space-y-2">
-            <a href="<?= e(BASE_URL) ?>/index.php" class="flex items-center gap-3 px-4 py-2.5 rounded-xl text-sm font-medium <?= $currentPage === 'index.php' ? 'bg-yellowgreen/15 text-yellowgreen-neon' : 'text-zinc-300 hover:bg-white/[0.05]' ?>">
+            <a href="<?= e(BASE_URL) ?>/" class="flex items-center gap-3 px-4 py-2.5 rounded-xl text-sm font-medium <?= $currentPage === 'index' ? 'bg-yellowgreen/15 text-yellowgreen-neon' : 'text-zinc-300 hover:bg-white/[0.05]' ?>">
                 <i class="ph-bold ph-link"></i> Shortener
             </a>
             <?php if ($user): ?>
-                <a href="<?= e(BASE_URL) ?>/dashboard.php" class="flex items-center gap-3 px-4 py-2.5 rounded-xl text-sm font-medium <?= $currentPage === 'dashboard.php' ? 'bg-yellowgreen/15 text-yellowgreen-neon' : 'text-zinc-300 hover:bg-white/[0.05]' ?>">
+                <a href="<?= e(BASE_URL) ?>/dashboard" class="flex items-center gap-3 px-4 py-2.5 rounded-xl text-sm font-medium <?= $currentPage === 'dashboard' ? 'bg-yellowgreen/15 text-yellowgreen-neon' : 'text-zinc-300 hover:bg-white/[0.05]' ?>">
                     <i class="ph-bold ph-squares-four"></i> Dashboard
                 </a>
-                <a href="<?= e(BASE_URL) ?>/analytics.php" class="flex items-center gap-3 px-4 py-2.5 rounded-xl text-sm font-medium <?= $currentPage === 'analytics.php' ? 'bg-yellowgreen/15 text-yellowgreen-neon' : 'text-zinc-300 hover:bg-white/[0.05]' ?>">
+                <a href="<?= e(BASE_URL) ?>/analytics" class="flex items-center gap-3 px-4 py-2.5 rounded-xl text-sm font-medium <?= $currentPage === 'analytics' ? 'bg-yellowgreen/15 text-yellowgreen-neon' : 'text-zinc-300 hover:bg-white/[0.05]' ?>">
                     <i class="ph-bold ph-chart-line-up"></i> Analytics
                 </a>
-                <a href="<?= e(BASE_URL) ?>/profile.php" class="flex items-center gap-3 px-4 py-2.5 rounded-xl text-sm font-medium <?= $currentPage === 'profile.php' ? 'bg-yellowgreen/15 text-yellowgreen-neon' : 'text-zinc-300 hover:bg-white/[0.05]' ?>">
+                <a href="<?= e(BASE_URL) ?>/profile" class="flex items-center gap-3 px-4 py-2.5 rounded-xl text-sm font-medium <?= $currentPage === 'profile' ? 'bg-yellowgreen/15 text-yellowgreen-neon' : 'text-zinc-300 hover:bg-white/[0.05]' ?>">
                     <i class="ph-bold ph-gear"></i> Settings
                 </a>
                 <div class="pt-2 border-t border-white/[0.07]">
-                    <a href="<?= e(BASE_URL) ?>/logout.php" class="flex items-center gap-3 px-4 py-2.5 rounded-xl text-sm font-medium text-red-400 hover:bg-red-500/10">
+                    <a href="<?= e(BASE_URL) ?>/logout" class="flex items-center gap-3 px-4 py-2.5 rounded-xl text-sm font-medium text-red-400 hover:bg-red-500/10">
                         <i class="ph-bold ph-sign-out"></i> Logout (<?= e($user['name']) ?>)
                     </a>
                 </div>
             <?php else: ?>
                 <div class="pt-2 border-t border-white/[0.07] grid grid-cols-2 gap-2">
-                    <a href="<?= e(BASE_URL) ?>/login.php" class="text-center px-4 py-2.5 rounded-xl text-sm font-medium border border-white/10 text-zinc-200">Sign In</a>
-                    <a href="<?= e(BASE_URL) ?>/register.php" class="btn-yg text-center px-4 py-2.5 rounded-xl text-sm font-wide font-bold">Get Started</a>
+                    <a href="<?= e(BASE_URL) ?>/login" class="text-center px-4 py-2.5 rounded-xl text-sm font-medium border border-white/10 text-zinc-200">Sign In</a>
+                    <a href="<?= e(BASE_URL) ?>/register" class="btn-yg text-center px-4 py-2.5 rounded-xl text-sm font-wide font-bold">Get Started</a>
                 </div>
             <?php endif; ?>
         </div>
@@ -562,7 +495,7 @@ $currentPage = basename($_SERVER['PHP_SELF']);
 
 ---
 
-### 7. `includes/footer.php`
+### 6. `includes/footer.php`
 
 ```php
     </main>
@@ -575,7 +508,7 @@ $currentPage = basename($_SERVER['PHP_SELF']);
                         <i class="ph-bold ph-lightning text-base"></i>
                     </div>
                     <div>
-                        <span class="font-wide font-bold text-white tracking-wider">AXON</span>
+                        <span class="font-wide font-bold text-white tracking-wider">PageGD ShortURL</span>
                         <span class="text-xs text-zinc-500 ml-2">Precision Link Routing & Telemetry</span>
                     </div>
                 </div>
@@ -584,7 +517,7 @@ $currentPage = basename($_SERVER['PHP_SELF']);
                         <span class="w-2 h-2 rounded-full bg-yellowgreen-neon animate-pulse"></span>
                         All Systems Operational
                     </span>
-                    <span>&copy; <?= date('Y') ?> AXON. Built with PHP & MySQL.</span>
+                    <span>&copy; <?= date('Y') ?> PageGD ShortURL. Built with PHP & MySQL.</span>
                 </div>
             </div>
         </div>
@@ -599,11 +532,11 @@ $currentPage = basename($_SERVER['PHP_SELF']);
             </button>
             <div class="flex items-center gap-2.5 mb-1">
                 <i class="ph-duotone ph-qr-code text-yellowgreen-neon text-xl"></i>
-                <h3 class="font-wide font-bold text-lg text-white">QR Code</h3>
+                <h3 class="font-wide font-bold text-lg text-white">PageGD QR Code</h3>
             </div>
             <p id="qrModalUrl" class="text-xs text-zinc-400 truncate mb-5"></p>
-            <div class="flex justify-center p-5 rounded-2xl bg-white mb-5">
-                <div id="qrCodeCanvas"></div>
+            <div class="flex justify-center p-4 rounded-2xl bg-white mb-5">
+                <div id="qrCodeCanvas" class="flex items-center justify-center"></div>
             </div>
             <button type="button" onclick="downloadQrCode()" class="btn-yg w-full py-3 rounded-xl font-wide font-bold text-sm inline-flex items-center justify-center gap-2">
                 <i class="ph-bold ph-download-simple text-base"></i>
@@ -657,21 +590,58 @@ $currentPage = basename($_SERVER['PHP_SELF']);
             }
         }
 
-        let activeQrSlug = 'axon-qr';
-        function openQrModal(url, slug = 'axon-qr') {
+        const pageGdLogoSvg = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(
+            '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 80 80">' +
+            '<circle cx="40" cy="40" r="38" fill="#050505" stroke="#9ACD32" stroke-width="4"/>' +
+            '<path d="M44 16L24 44h14l-2 20 20-28H42l2-20z" fill="#B4F03C"/>' +
+            '</svg>'
+        );
+
+        let activeQrSlug = 'pagegd-qr';
+        let qrCodeInstance = null;
+
+        function openQrModal(url, slug = 'pagegd-qr') {
             activeQrSlug = slug;
             const modal = document.getElementById('qrModal');
             const target = document.getElementById('qrCodeCanvas');
             document.getElementById('qrModalUrl').textContent = url;
             target.innerHTML = '';
-            new QRCode(target, {
-                text: url,
-                width: 200,
-                height: 200,
-                colorDark: '#050505',
-                colorLight: '#ffffff',
-                correctLevel: QRCode.CorrectLevel.H
+
+            qrCodeInstance = new QRCodeStyling({
+                width: 240,
+                height: 240,
+                type: 'canvas',
+                data: url,
+                image: pageGdLogoSvg,
+                margin: 8,
+                qrOptions: {
+                    typeNumber: 0,
+                    mode: 'Byte',
+                    errorCorrectionLevel: 'H'
+                },
+                imageOptions: {
+                    hideBackgroundDots: true,
+                    imageSize: 0.32,
+                    margin: 6
+                },
+                dotsOptions: {
+                    color: '#050505',
+                    type: 'dots'
+                },
+                backgroundOptions: {
+                    color: '#ffffff'
+                },
+                cornersSquareOptions: {
+                    color: '#050505',
+                    type: 'dot'
+                },
+                cornersDotOptions: {
+                    color: '#6B8E23',
+                    type: 'dot'
+                }
             });
+
+            qrCodeInstance.append(target);
             modal.classList.remove('hidden');
         }
 
@@ -680,16 +650,11 @@ $currentPage = basename($_SERVER['PHP_SELF']);
         }
 
         function downloadQrCode() {
-            const canvas = document.querySelector('#qrCodeCanvas canvas');
-            const img = document.querySelector('#qrCodeCanvas img');
-            const link = document.createElement('a');
-            link.download = `${activeQrSlug}-qr.png`;
-            if (canvas) {
-                link.href = canvas.toDataURL('image/png');
-                link.click();
-            } else if (img) {
-                link.href = img.src;
-                link.click();
+            if (qrCodeInstance) {
+                qrCodeInstance.download({
+                    name: `${activeQrSlug}-qr`,
+                    extension: 'png'
+                });
             }
         }
 
@@ -703,7 +668,7 @@ $currentPage = basename($_SERVER['PHP_SELF']);
 
 ---
 
-### 8. `index.php`
+### 7. `index.php`
 
 ```php
 <?php
@@ -720,7 +685,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
         $formError = 'Security token mismatch. Please refresh and try again.';
     } else {
         $originalUrl = trim($_POST['original_url'] ?? '');
-        $customAlias = trim($_POST['custom_alias'] ?? '');
+        $customAlias = $user ? trim($_POST['custom_alias'] ?? '') : '';
         $title = trim($_POST['title'] ?? '');
 
         if ($originalUrl !== '' && !preg_match('~^https?://~i', $originalUrl)) {
@@ -729,6 +694,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
 
         if (!is_valid_url($originalUrl)) {
             $formError = 'Please enter a valid destination URL (including http:// or https://).';
+        } elseif (!$user && trim($_POST['custom_alias'] ?? '') !== '') {
+            $formError = 'Please sign in or sign up to create a short URL with a custom alias.';
         } elseif ($customAlias !== '' && !is_valid_custom_slug($customAlias)) {
             $formError = 'Custom alias must be 3–32 characters (letters, numbers, hyphens, underscores) and not reserved.';
         } else {
@@ -740,21 +707,23 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
                     $formError = 'That custom alias is already taken. Try another one.';
                 }
             } else {
-                $shortCode = generate_short_code($pdo, 6);
+                $shortCode = generate_short_code($pdo, 5);
             }
 
             if ($formError === null) {
                 $resolvedTitle = $title !== '' ? mb_substr($title, 0, 180) : derive_url_title($originalUrl);
                 $userId = $user ? (int)$user['id'] : null;
+                $expiresAt = $user ? null : date('Y-m-d H:i:s', strtotime('+7 days'));
 
-                $insert = $pdo->prepare('INSERT INTO short_urls (user_id, short_code, original_url, title) VALUES (?, ?, ?, ?)');
-                $insert->execute([$userId, $shortCode, $originalUrl, $resolvedTitle]);
+                $insert = $pdo->prepare('INSERT INTO short_urls (user_id, short_code, original_url, title, expires_at) VALUES (?, ?, ?, ?, ?)');
+                $insert->execute([$userId, $shortCode, $originalUrl, $resolvedTitle, $expiresAt]);
 
                 $createdLink = [
                     'short_code' => $shortCode,
                     'short_url' => short_link_url($shortCode),
                     'original_url' => $originalUrl,
                     'title' => $resolvedTitle,
+                    'expires_at' => $expiresAt,
                 ];
 
                 if (!$user) {
@@ -775,12 +744,12 @@ $guestHistory = [];
 if (!$user && !empty($_SESSION['guest_links'])) {
     $codes = $_SESSION['guest_links'];
     $placeholders = implode(',', array_fill(0, count($codes), '?'));
-    $stmt = $pdo->prepare("SELECT short_code, original_url, title, clicks, created_at FROM short_urls WHERE short_code IN ($placeholders) ORDER BY created_at DESC");
+    $stmt = $pdo->prepare("SELECT short_code, original_url, title, clicks, expires_at, created_at FROM short_urls WHERE short_code IN ($placeholders) ORDER BY created_at DESC");
     $stmt->execute($codes);
     $guestHistory = $stmt->fetchAll();
 }
 
-$pageTitle = 'AXON — Precision Black & YellowGreen URL Shortener';
+$pageTitle = 'PageGD ShortURL — Precision Black & YellowGreen URL Shortener';
 require_once __DIR__ . '/includes/header.php';
 ?>
 
@@ -795,13 +764,13 @@ require_once __DIR__ . '/includes/header.php';
             <span class="text-transparent bg-clip-text bg-gradient-to-r from-yellowgreen-neon via-yellowgreen to-[#D4FF6A]">Amplify Reach.</span>
         </h1>
         <p class="text-base sm:text-lg text-zinc-400 max-w-2xl mx-auto leading-relaxed">
-            Transform sprawling URLs into razor-sharp, trackable short links with custom slugs, live device telemetry, expiration rules, and instant QR generation.
+            Transform sprawling URLs into razor-sharp, trackable short links with custom slugs, live device telemetry, and branded circular QR codes.
         </p>
     </div>
 
     <div class="max-w-3xl mx-auto">
         <div class="bg-surface/95 backdrop-blur-xl border border-yellowgreen/20 rounded-3xl p-5 sm:p-8 card-glow">
-            <form method="POST" action="<?= e(BASE_URL) ?>/index.php" class="space-y-4">
+            <form method="POST" action="<?= e(BASE_URL) ?>/" class="space-y-4">
                 <input type="hidden" name="csrf_token" value="<?= e(csrf_token()) ?>">
                 <input type="hidden" name="action" value="shorten">
 
@@ -832,20 +801,30 @@ require_once __DIR__ . '/includes/header.php';
                 <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
                     <div>
                         <label for="custom_alias" class="block text-[11px] font-medium text-zinc-500 mb-1.5">
-                            Custom Alias (Optional)
+                            Custom Alias
                         </label>
-                        <div class="relative">
-                            <span class="absolute left-3.5 top-1/2 -translate-y-1/2 text-zinc-500 text-xs font-mono">/</span>
-                            <input
-                                type="text"
-                                id="custom_alias"
-                                name="custom_alias"
-                                maxlength="32"
-                                placeholder="launch-2026"
-                                value="<?= e($_POST['custom_alias'] ?? '') ?>"
-                                class="w-full pl-7 pr-3.5 py-2.5 rounded-xl bg-obsidian/80 border border-white/[0.08] text-sm text-white placeholder-zinc-600 focus:outline-none focus:border-yellowgreen/60 transition-all"
-                            >
-                        </div>
+                        <?php if ($user): ?>
+                            <div class="relative">
+                                <span class="absolute left-3.5 top-1/2 -translate-y-1/2 text-zinc-500 text-xs font-mono">/</span>
+                                <input
+                                    type="text"
+                                    id="custom_alias"
+                                    name="custom_alias"
+                                    maxlength="32"
+                                    placeholder="launch-2026"
+                                    value="<?= e($_POST['custom_alias'] ?? '') ?>"
+                                    class="w-full pl-7 pr-3.5 py-2.5 rounded-xl bg-obsidian/80 border border-white/[0.08] text-sm text-white placeholder-zinc-600 focus:outline-none focus:border-yellowgreen/60 transition-all"
+                                >
+                            </div>
+                        <?php else: ?>
+                            <a href="<?= e(BASE_URL) ?>/login" class="flex items-center justify-between gap-2 w-full px-3.5 py-2.5 rounded-xl bg-obsidian/50 border border-white/[0.08] hover:border-yellowgreen/40 text-xs text-zinc-400 hover:text-yellowgreen-neon transition-colors">
+                                <span class="inline-flex items-center gap-2">
+                                    <i class="ph-bold ph-lock-simple text-yellowgreen-neon"></i>
+                                    Sign in to set custom alias
+                                </span>
+                                <span class="text-[11px] font-semibold text-yellowgreen-neon">Unlock &rarr;</span>
+                            </a>
+                        <?php endif; ?>
                     </div>
                     <div>
                         <label for="title" class="block text-[11px] font-medium text-zinc-500 mb-1.5">
@@ -862,6 +841,13 @@ require_once __DIR__ . '/includes/header.php';
                         >
                     </div>
                 </div>
+
+                <?php if (!$user): ?>
+                    <p class="text-xs text-zinc-500 flex items-center gap-1.5 pt-1">
+                        <i class="ph-bold ph-clock text-yellowgreen-neon"></i>
+                        <span>Anonymous links receive a random 5-character code and remain active for 7 days.</span>
+                    </p>
+                <?php endif; ?>
             </form>
 
             <?php if ($formError): ?>
@@ -873,11 +859,18 @@ require_once __DIR__ . '/includes/header.php';
 
             <?php if ($createdLink): ?>
                 <div class="mt-6 p-5 rounded-2xl bg-obsidian border border-yellowgreen/40 shadow-[0_0_30px_rgba(154,205,50,0.12)]">
-                    <div class="flex items-center justify-between gap-2 mb-3">
-                        <span class="inline-flex items-center gap-1.5 text-xs font-wide font-bold uppercase tracking-wider text-yellowgreen-neon">
-                            <i class="ph-fill ph-check-circle text-base"></i>
-                            Link Ready
-                        </span>
+                    <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+                        <div class="flex items-center gap-2">
+                            <span class="inline-flex items-center gap-1.5 text-xs font-wide font-bold uppercase tracking-wider text-yellowgreen-neon">
+                                <i class="ph-fill ph-check-circle text-base"></i>
+                                Link Ready
+                            </span>
+                            <?php if (!empty($createdLink['expires_at'])): ?>
+                                <span class="px-2.5 py-0.5 rounded-full text-[11px] font-medium bg-yellowgreen/10 text-yellowgreen-neon border border-yellowgreen/25">
+                                    Temporary · 7 Days
+                                </span>
+                            <?php endif; ?>
+                        </div>
                         <span class="text-xs text-zinc-500 truncate max-w-[220px]"><?= e($createdLink['title']) ?></span>
                     </div>
                     <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
@@ -900,8 +893,8 @@ require_once __DIR__ . '/includes/header.php';
                     </p>
                     <?php if (!$user): ?>
                         <div class="mt-4 pt-3 border-t border-white/[0.07] flex items-center justify-between gap-3 text-xs">
-                            <span class="text-zinc-400">Want permanent analytics & link controls?</span>
-                            <a href="<?= e(BASE_URL) ?>/register.php" class="text-yellowgreen-neon font-semibold hover:underline inline-flex items-center gap-1">
+                            <span class="text-zinc-400">Want permanent hosting, custom aliases & full analytics?</span>
+                            <a href="<?= e(BASE_URL) ?>/register" class="text-yellowgreen-neon font-semibold hover:underline inline-flex items-center gap-1 shrink-0">
                                 Claim this link <i class="ph-bold ph-arrow-right"></i>
                             </a>
                         </div>
@@ -913,8 +906,8 @@ require_once __DIR__ . '/includes/header.php';
         <?php if (!empty($guestHistory)): ?>
             <div class="mt-6 bg-surface/70 border border-white/[0.07] rounded-2xl p-4 sm:p-5">
                 <div class="flex items-center justify-between mb-3">
-                    <span class="text-xs font-wide font-bold uppercase tracking-wider text-zinc-400">Recent Session Links</span>
-                    <a href="<?= e(BASE_URL) ?>/register.php" class="text-xs text-yellowgreen-neon hover:underline">Save permanently &rarr;</a>
+                    <span class="text-xs font-wide font-bold uppercase tracking-wider text-zinc-400">Recent Temporary Links (7 Days)</span>
+                    <a href="<?= e(BASE_URL) ?>/register" class="text-xs text-yellowgreen-neon hover:underline">Make permanent &rarr;</a>
                 </div>
                 <div class="space-y-2.5">
                     <?php foreach ($guestHistory as $item): ?>
@@ -926,6 +919,9 @@ require_once __DIR__ . '/includes/header.php';
                             </div>
                             <div class="flex items-center gap-2 shrink-0">
                                 <span class="text-xs text-zinc-400 px-2 py-1 rounded-lg bg-surface"><?= (int)$item['clicks'] ?> clicks</span>
+                                <button type="button" onclick="openQrModal('<?= e($sUrl) ?>', '<?= e($item['short_code']) ?>')" class="w-8 h-8 rounded-lg bg-surface hover:bg-yellowgreen hover:text-obsidian text-zinc-300 flex items-center justify-center transition-colors">
+                                    <i class="ph-bold ph-qr-code text-sm"></i>
+                                </button>
                                 <button type="button" onclick="copyText('<?= e($sUrl) ?>')" class="w-8 h-8 rounded-lg bg-surface hover:bg-yellowgreen hover:text-obsidian text-zinc-300 flex items-center justify-center transition-colors">
                                     <i class="ph-bold ph-copy text-sm"></i>
                                 </button>
@@ -977,15 +973,15 @@ require_once __DIR__ . '/includes/header.php';
                 <i class="ph-duotone ph-lightning text-2xl"></i>
             </div>
             <h3 class="font-wide font-bold text-lg text-white mb-2">Instant Redirects</h3>
-            <p class="text-sm text-zinc-400 leading-relaxed">Indexed Base62 short codes resolve in milliseconds with clean HTTP routing.</p>
+            <p class="text-sm text-zinc-400 leading-relaxed">Indexed 5-character Base62 codes resolve in milliseconds with clean HTTP routing.</p>
         </div>
 
         <div class="bg-surface/90 border border-white/[0.07] rounded-3xl p-6 hover:border-yellowgreen/40 transition-all group">
             <div class="w-12 h-12 rounded-2xl bg-yellowgreen/10 border border-yellowgreen/25 text-yellowgreen-neon flex items-center justify-center mb-5 group-hover:scale-105 transition-transform">
                 <i class="ph-duotone ph-chart-bar text-2xl"></i>
             </div>
-            <h3 class="font-wide font-bold text-lg text-white mb-2">Live Telemetry</h3>
-            <p class="text-sm text-zinc-400 leading-relaxed">Track daily click velocity, device types, browsers, and top traffic referrers.</p>
+            <h3 class="font-wide font-bold text-lg text-white mb-2">Chart.js Telemetry</h3>
+            <p class="text-sm text-zinc-400 leading-relaxed">Interactive daily velocity curves, device doughnuts, and browser breakdown graphs.</p>
         </div>
 
         <div class="bg-surface/90 border border-white/[0.07] rounded-3xl p-6 hover:border-yellowgreen/40 transition-all group">
@@ -993,15 +989,15 @@ require_once __DIR__ . '/includes/header.php';
                 <i class="ph-duotone ph-sliders text-2xl"></i>
             </div>
             <h3 class="font-wide font-bold text-lg text-white mb-2">Full Link Control</h3>
-            <p class="text-sm text-zinc-400 leading-relaxed">Pause, resume, edit destinations, or schedule automatic link expiration anytime.</p>
+            <p class="text-sm text-zinc-400 leading-relaxed">Pause, resume, edit destinations, and manage custom branded aliases effortlessly.</p>
         </div>
 
         <div class="bg-surface/90 border border-white/[0.07] rounded-3xl p-6 hover:border-yellowgreen/40 transition-all group">
             <div class="w-12 h-12 rounded-2xl bg-yellowgreen/10 border border-yellowgreen/25 text-yellowgreen-neon flex items-center justify-center mb-5 group-hover:scale-105 transition-transform">
                 <i class="ph-duotone ph-qr-code text-2xl"></i>
             </div>
-            <h3 class="font-wide font-bold text-lg text-white mb-2">Instant QR Codes</h3>
-            <p class="text-sm text-zinc-400 leading-relaxed">Generate and download crisp high-contrast PNG QR codes for every link you shorten.</p>
+            <h3 class="font-wide font-bold text-lg text-white mb-2">Styled QR Codes</h3>
+            <p class="text-sm text-zinc-400 leading-relaxed">Circular modules, smooth concentric eye rings, and centered PageGD logo branding.</p>
         </div>
     </div>
 </section>
@@ -1011,7 +1007,7 @@ require_once __DIR__ . '/includes/header.php';
 
 ---
 
-### 9. `register.php`
+### 8. `register.php`
 
 ```php
 <?php
@@ -1019,7 +1015,7 @@ require_once __DIR__ . '/config/database.php';
 require_once __DIR__ . '/includes/functions.php';
 
 if (is_logged_in()) {
-    header('Location: ' . BASE_URL . '/dashboard.php');
+    header('Location: ' . BASE_URL . '/dashboard');
     exit;
 }
 
@@ -1063,15 +1059,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $_SESSION['user_id'] = $userId;
                 claim_guest_links($pdo, $userId);
 
-                set_flash('success', 'Welcome to AXON! Your workspace is ready.');
-                header('Location: ' . BASE_URL . '/dashboard.php');
+                set_flash('success', 'Welcome to PageGD ShortURL! Your workspace is ready.');
+                header('Location: ' . BASE_URL . '/dashboard');
                 exit;
             }
         }
     }
 }
 
-$pageTitle = 'Create Account — AXON';
+$pageTitle = 'Create Account — PageGD ShortURL';
 require_once __DIR__ . '/includes/header.php';
 ?>
 
@@ -1096,7 +1092,7 @@ require_once __DIR__ . '/includes/header.php';
             </div>
         <?php endif; ?>
 
-        <form method="POST" action="<?= e(BASE_URL) ?>/register.php" class="space-y-4">
+        <form method="POST" action="<?= e(BASE_URL) ?>/register" class="space-y-4">
             <input type="hidden" name="csrf_token" value="<?= e(csrf_token()) ?>">
 
             <div>
@@ -1139,7 +1135,7 @@ require_once __DIR__ . '/includes/header.php';
 
         <p class="text-center text-sm text-zinc-400 mt-6">
             Already have an account?
-            <a href="<?= e(BASE_URL) ?>/login.php" class="text-yellowgreen-neon font-semibold hover:underline">Sign In</a>
+            <a href="<?= e(BASE_URL) ?>/login" class="text-yellowgreen-neon font-semibold hover:underline">Sign In</a>
         </p>
     </div>
 </section>
@@ -1149,7 +1145,7 @@ require_once __DIR__ . '/includes/header.php';
 
 ---
 
-### 10. `login.php`
+### 9. `login.php`
 
 ```php
 <?php
@@ -1157,7 +1153,7 @@ require_once __DIR__ . '/config/database.php';
 require_once __DIR__ . '/includes/functions.php';
 
 if (is_logged_in()) {
-    header('Location: ' . BASE_URL . '/dashboard.php');
+    header('Location: ' . BASE_URL . '/dashboard');
     exit;
 }
 
@@ -1181,14 +1177,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             claim_guest_links($pdo, (int)$user['id']);
 
             set_flash('success', 'Welcome back, ' . $user['name'] . '.');
-            header('Location: ' . BASE_URL . '/dashboard.php');
+            header('Location: ' . BASE_URL . '/dashboard');
             exit;
         }
         $error = 'Invalid email or password.';
     }
 }
 
-$pageTitle = 'Sign In — AXON';
+$pageTitle = 'Sign In — PageGD ShortURL';
 require_once __DIR__ . '/includes/header.php';
 ?>
 
@@ -1199,7 +1195,7 @@ require_once __DIR__ . '/includes/header.php';
                 <i class="ph-bold ph-sign-in text-2xl"></i>
             </div>
             <h1 class="font-wide font-extrabold text-2xl sm:text-3xl text-white">Welcome Back</h1>
-            <p class="text-sm text-zinc-400 mt-1.5">Access your AXON short link dashboard</p>
+            <p class="text-sm text-zinc-400 mt-1.5">Access your PageGD ShortURL dashboard</p>
         </div>
 
         <?php if ($error): ?>
@@ -1209,7 +1205,7 @@ require_once __DIR__ . '/includes/header.php';
             </div>
         <?php endif; ?>
 
-        <form method="POST" action="<?= e(BASE_URL) ?>/login.php" class="space-y-4">
+        <form method="POST" action="<?= e(BASE_URL) ?>/login" class="space-y-4">
             <input type="hidden" name="csrf_token" value="<?= e(csrf_token()) ?>">
 
             <div>
@@ -1235,8 +1231,8 @@ require_once __DIR__ . '/includes/header.php';
         </form>
 
         <p class="text-center text-sm text-zinc-400 mt-6">
-            New to AXON?
-            <a href="<?= e(BASE_URL) ?>/register.php" class="text-yellowgreen-neon font-semibold hover:underline">Create an account</a>
+            New to PageGD ShortURL?
+            <a href="<?= e(BASE_URL) ?>/register" class="text-yellowgreen-neon font-semibold hover:underline">Create an account</a>
         </p>
     </div>
 </section>
@@ -1246,7 +1242,7 @@ require_once __DIR__ . '/includes/header.php';
 
 ---
 
-### 11. `logout.php`
+### 10. `logout.php`
 
 ```php
 <?php
@@ -1262,13 +1258,13 @@ session_destroy();
 
 session_start();
 set_flash('success', 'You have been signed out.');
-header('Location: ' . BASE_URL . '/login.php');
+header('Location: ' . BASE_URL . '/login');
 exit;
 ```
 
 ---
 
-### 12. `api.php`
+### 11. `api.php`
 
 ```php
 <?php
@@ -1315,6 +1311,7 @@ if ($action === 'toggle') {
 if ($action === 'edit') {
     $title = trim($payload['title'] ?? '');
     $originalUrl = trim($payload['original_url'] ?? '');
+    $customAlias = trim($payload['short_code'] ?? '');
     $expiresAtRaw = trim($payload['expires_at'] ?? '');
 
     if ($originalUrl !== '' && !preg_match('~^https?://~i', $originalUrl)) {
@@ -1322,6 +1319,26 @@ if ($action === 'edit') {
     }
     if (!is_valid_url($originalUrl)) {
         json_response(['ok' => false, 'error' => 'Invalid destination URL'], 422);
+    }
+
+    $existingStmt = $pdo->prepare('SELECT id, short_code FROM short_urls WHERE id = ? AND user_id = ? LIMIT 1');
+    $existingStmt->execute([$linkId, $userId]);
+    $existing = $existingStmt->fetch();
+    if (!$existing) {
+        json_response(['ok' => false, 'error' => 'Link not found'], 404);
+    }
+
+    $finalCode = $existing['short_code'];
+    if ($customAlias !== '' && $customAlias !== $existing['short_code']) {
+        if (!is_valid_custom_slug($customAlias)) {
+            json_response(['ok' => false, 'error' => 'Alias must be 3–32 characters (letters, numbers, -, _) and not reserved'], 422);
+        }
+        $dupStmt = $pdo->prepare('SELECT id FROM short_urls WHERE short_code = ? AND id != ? LIMIT 1');
+        $dupStmt->execute([$customAlias, $linkId]);
+        if ($dupStmt->fetch()) {
+            json_response(['ok' => false, 'error' => 'That custom alias is already in use'], 409);
+        }
+        $finalCode = $customAlias;
     }
 
     $expiresAt = null;
@@ -1334,21 +1351,15 @@ if ($action === 'edit') {
     }
 
     $resolvedTitle = $title !== '' ? mb_substr($title, 0, 180) : derive_url_title($originalUrl);
-    $upd = $pdo->prepare('UPDATE short_urls SET title = ?, original_url = ?, expires_at = ? WHERE id = ? AND user_id = ?');
-    $upd->execute([$resolvedTitle, $originalUrl, $expiresAt, $linkId, $userId]);
-
-    if ($upd->rowCount() === 0) {
-        $check = $pdo->prepare('SELECT id FROM short_urls WHERE id = ? AND user_id = ?');
-        $check->execute([$linkId, $userId]);
-        if (!$check->fetch()) {
-            json_response(['ok' => false, 'error' => 'Link not found'], 404);
-        }
-    }
+    $upd = $pdo->prepare('UPDATE short_urls SET title = ?, original_url = ?, short_code = ?, expires_at = ? WHERE id = ? AND user_id = ?');
+    $upd->execute([$resolvedTitle, $originalUrl, $finalCode, $expiresAt, $linkId, $userId]);
 
     json_response([
         'ok' => true,
         'title' => $resolvedTitle,
         'original_url' => $originalUrl,
+        'short_code' => $finalCode,
+        'short_url' => short_link_url($finalCode),
         'expires_at' => $expiresAt
     ]);
 }
@@ -1367,7 +1378,7 @@ json_response(['ok' => false, 'error' => 'Unknown action'], 400);
 
 ---
 
-### 13. `dashboard.php`
+### 12. `dashboard.php`
 
 ```php
 <?php
@@ -1386,7 +1397,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'creat
         $originalUrl = trim($_POST['original_url'] ?? '');
         $customAlias = trim($_POST['custom_alias'] ?? '');
         $title = trim($_POST['title'] ?? '');
-        $expiresAtRaw = trim($_POST['expires_at'] ?? '');
 
         if ($originalUrl !== '' && !preg_match('~^https?://~i', $originalUrl)) {
             $originalUrl = 'https://' . $originalUrl;
@@ -1397,14 +1407,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'creat
         } elseif ($customAlias !== '' && !is_valid_custom_slug($customAlias)) {
             set_flash('error', 'Custom alias must be 3–32 characters (letters, numbers, -, _) and not reserved.');
         } else {
-            $expiresAt = null;
-            if ($expiresAtRaw !== '') {
-                $ts = strtotime($expiresAtRaw);
-                if ($ts !== false) {
-                    $expiresAt = date('Y-m-d H:i:s', $ts);
-                }
-            }
-
             $shortCode = $customAlias;
             $duplicate = false;
             if ($shortCode !== '') {
@@ -1414,20 +1416,20 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'creat
                     $duplicate = true;
                 }
             } else {
-                $shortCode = generate_short_code($pdo, 6);
+                $shortCode = generate_short_code($pdo, 5);
             }
 
             if ($duplicate) {
                 set_flash('error', 'That custom alias is already in use.');
             } else {
                 $resolvedTitle = $title !== '' ? mb_substr($title, 0, 180) : derive_url_title($originalUrl);
-                $ins = $pdo->prepare('INSERT INTO short_urls (user_id, short_code, original_url, title, expires_at) VALUES (?, ?, ?, ?, ?)');
-                $ins->execute([$userId, $shortCode, $originalUrl, $resolvedTitle, $expiresAt]);
+                $ins = $pdo->prepare('INSERT INTO short_urls (user_id, short_code, original_url, title) VALUES (?, ?, ?, ?)');
+                $ins->execute([$userId, $shortCode, $originalUrl, $resolvedTitle]);
                 set_flash('success', 'Short URL created: ' . short_link_url($shortCode));
             }
         }
     }
-    header('Location: ' . BASE_URL . '/dashboard.php');
+    header('Location: ' . BASE_URL . '/dashboard');
     exit;
 }
 
@@ -1473,7 +1475,7 @@ $topStmt = $pdo->prepare('SELECT short_code, clicks FROM short_urls WHERE user_i
 $topStmt->execute([$userId]);
 $topLink = $topStmt->fetch();
 
-$pageTitle = 'Dashboard — AXON';
+$pageTitle = 'Dashboard — PageGD ShortURL';
 require_once __DIR__ . '/includes/header.php';
 ?>
 
@@ -1483,7 +1485,7 @@ require_once __DIR__ . '/includes/header.php';
             <h1 class="font-wide font-extrabold text-2xl sm:text-3xl text-white">Link Workspace</h1>
             <p class="text-sm text-zinc-400 mt-1">Create, configure, and monitor your short URLs in real time.</p>
         </div>
-        <a href="<?= e(BASE_URL) ?>/analytics.php" class="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-surface border border-yellowgreen/30 text-yellowgreen-neon hover:bg-yellowgreen/10 text-sm font-semibold transition-colors self-start md:self-auto">
+        <a href="<?= e(BASE_URL) ?>/analytics" class="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-surface border border-yellowgreen/30 text-yellowgreen-neon hover:bg-yellowgreen/10 text-sm font-semibold transition-colors self-start md:self-auto">
             <i class="ph-bold ph-chart-line-up"></i>
             <span>Full Analytics</span>
         </a>
@@ -1530,24 +1532,21 @@ require_once __DIR__ . '/includes/header.php';
             <i class="ph-bold ph-plus-circle text-yellowgreen-neon text-lg"></i>
             <h2 class="font-wide font-bold text-base text-white">Create Short URL</h2>
         </div>
-        <form method="POST" action="<?= e(BASE_URL) ?>/dashboard.php" class="grid grid-cols-1 md:grid-cols-12 gap-3">
+        <form method="POST" action="<?= e(BASE_URL) ?>/dashboard" class="grid grid-cols-1 md:grid-cols-12 gap-3">
             <input type="hidden" name="csrf_token" value="<?= e(csrf_token()) ?>">
             <input type="hidden" name="action" value="create">
 
-            <div class="md:col-span-5">
+            <div class="md:col-span-6">
                 <input type="text" name="original_url" required placeholder="https://destination-url.com/path" class="w-full px-4 py-3 rounded-xl bg-obsidian border border-white/10 text-sm text-white placeholder-zinc-600 focus:outline-none focus:border-yellowgreen">
             </div>
             <div class="md:col-span-2">
                 <input type="text" name="custom_alias" maxlength="32" placeholder="Alias (optional)" class="w-full px-4 py-3 rounded-xl bg-obsidian border border-white/10 text-sm text-white placeholder-zinc-600 focus:outline-none focus:border-yellowgreen">
             </div>
-            <div class="md:col-span-2">
+            <div class="md:col-span-3">
                 <input type="text" name="title" maxlength="180" placeholder="Title (optional)" class="w-full px-4 py-3 rounded-xl bg-obsidian border border-white/10 text-sm text-white placeholder-zinc-600 focus:outline-none focus:border-yellowgreen">
             </div>
-            <div class="md:col-span-2">
-                <input type="datetime-local" name="expires_at" title="Expiration Date (Optional)" class="w-full px-3 py-3 rounded-xl bg-obsidian border border-white/10 text-xs text-zinc-300 focus:outline-none focus:border-yellowgreen">
-            </div>
             <div class="md:col-span-1">
-                <button type="submit" class="btn-yg w-full h-full py-3 rounded-xl font-wide font-bold text-sm flex items-center justify-center gap-1">
+                <button type="submit" class="btn-yg w-full h-full py-3 rounded-xl font-wide font-bold text-sm flex items-center justify-center gap-1" title="Create Short URL">
                     <i class="ph-bold ph-plus"></i>
                     <span class="md:hidden">Create</span>
                 </button>
@@ -1556,7 +1555,7 @@ require_once __DIR__ . '/includes/header.php';
     </div>
 
     <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-5">
-        <form method="GET" action="<?= e(BASE_URL) ?>/dashboard.php" class="flex flex-1 max-w-md gap-2">
+        <form method="GET" action="<?= e(BASE_URL) ?>/dashboard" class="flex flex-1 max-w-md gap-2">
             <div class="relative flex-1">
                 <i class="ph-bold ph-magnifying-glass absolute left-3.5 top-1/2 -translate-y-1/2 text-zinc-500"></i>
                 <input type="text" name="q" value="<?= e($search) ?>" placeholder="Search slug, title, or URL..." class="w-full pl-10 pr-4 py-2.5 rounded-xl bg-surface border border-white/10 text-sm text-white placeholder-zinc-600 focus:outline-none focus:border-yellowgreen">
@@ -1566,9 +1565,9 @@ require_once __DIR__ . '/includes/header.php';
         </form>
 
         <div class="flex items-center gap-1.5 bg-surface border border-white/[0.07] rounded-xl p-1 self-start">
-            <a href="<?= e(BASE_URL) ?>/dashboard.php?status=all&q=<?= e(urlencode($search)) ?>" class="px-3.5 py-1.5 rounded-lg text-xs font-medium <?= $statusFilter === 'all' ? 'bg-yellowgreen text-obsidian font-bold' : 'text-zinc-400 hover:text-white' ?>">All</a>
-            <a href="<?= e(BASE_URL) ?>/dashboard.php?status=active&q=<?= e(urlencode($search)) ?>" class="px-3.5 py-1.5 rounded-lg text-xs font-medium <?= $statusFilter === 'active' ? 'bg-yellowgreen text-obsidian font-bold' : 'text-zinc-400 hover:text-white' ?>">Active</a>
-            <a href="<?= e(BASE_URL) ?>/dashboard.php?status=paused&q=<?= e(urlencode($search)) ?>" class="px-3.5 py-1.5 rounded-lg text-xs font-medium <?= $statusFilter === 'paused' ? 'bg-yellowgreen text-obsidian font-bold' : 'text-zinc-400 hover:text-white' ?>">Paused</a>
+            <a href="<?= e(BASE_URL) ?>/dashboard?status=all&q=<?= e(urlencode($search)) ?>" class="px-3.5 py-1.5 rounded-lg text-xs font-medium <?= $statusFilter === 'all' ? 'bg-yellowgreen text-obsidian font-bold' : 'text-zinc-400 hover:text-white' ?>">All</a>
+            <a href="<?= e(BASE_URL) ?>/dashboard?status=active&q=<?= e(urlencode($search)) ?>" class="px-3.5 py-1.5 rounded-lg text-xs font-medium <?= $statusFilter === 'active' ? 'bg-yellowgreen text-obsidian font-bold' : 'text-zinc-400 hover:text-white' ?>">Active</a>
+            <a href="<?= e(BASE_URL) ?>/dashboard?status=paused&q=<?= e(urlencode($search)) ?>" class="px-3.5 py-1.5 rounded-lg text-xs font-medium <?= $statusFilter === 'paused' ? 'bg-yellowgreen text-obsidian font-bold' : 'text-zinc-400 hover:text-white' ?>">Paused</a>
         </div>
     </div>
 
@@ -1586,6 +1585,7 @@ require_once __DIR__ . '/includes/header.php';
                 <?php
                 $shortUrl = short_link_url($link['short_code']);
                 $isExpired = !empty($link['expires_at']) && strtotime($link['expires_at']) < time();
+                $expiryInputVal = !empty($link['expires_at']) ? date('Y-m-d\TH:i', strtotime($link['expires_at'])) : '';
                 ?>
                 <div class="bg-surface/90 border border-white/[0.07] hover:border-yellowgreen/30 rounded-2xl p-4 sm:p-5 transition-all" id="link-row-<?= (int)$link['id'] ?>">
                     <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
@@ -1596,16 +1596,16 @@ require_once __DIR__ . '/includes/header.php';
                                     <span class="w-1.5 h-1.5 rounded-full <?= $link['is_active'] ? 'bg-yellowgreen-neon' : 'bg-zinc-500' ?>"></span>
                                     <?= $link['is_active'] ? 'Active' : 'Paused' ?>
                                 </span>
-                                <?php if ($isExpired): ?>
-                                    <span class="px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-red-500/15 text-red-300 border border-red-500/30">Expired</span>
-                                <?php elseif (!empty($link['expires_at'])): ?>
-                                    <span class="px-2.5 py-0.5 rounded-full text-[11px] text-zinc-400 bg-obsidian border border-white/10">Exp: <?= e(date('M j, Y', strtotime($link['expires_at']))) ?></span>
-                                <?php endif; ?>
+                                <span id="expiry-badge-<?= (int)$link['id'] ?>" class="<?= empty($link['expires_at']) ? 'hidden' : '' ?> px-2.5 py-0.5 rounded-full text-[11px] <?= $isExpired ? 'font-semibold bg-red-500/15 text-red-300 border border-red-500/30' : 'text-zinc-400 bg-obsidian border border-white/10' ?>">
+                                    <?php if (!empty($link['expires_at'])): ?>
+                                        <?= $isExpired ? 'Expired' : 'Exp: ' . e(date('M j, Y', strtotime($link['expires_at']))) ?>
+                                    <?php endif; ?>
+                                </span>
                             </div>
 
                             <div class="flex items-center gap-2 mb-1">
-                                <a href="<?= e($shortUrl) ?>" target="_blank" class="font-wide font-bold text-base text-yellowgreen-neon hover:underline truncate"><?= e($shortUrl) ?></a>
-                                <button type="button" onclick="copyText('<?= e($shortUrl) ?>')" class="text-zinc-500 hover:text-yellowgreen-neon transition-colors" title="Copy short URL">
+                                <a href="<?= e($shortUrl) ?>" target="_blank" id="link-short-<?= (int)$link['id'] ?>" class="font-wide font-bold text-base text-yellowgreen-neon hover:underline truncate"><?= e($shortUrl) ?></a>
+                                <button type="button" id="link-copy-<?= (int)$link['id'] ?>" onclick="copyText(document.getElementById('link-short-<?= (int)$link['id'] ?>').href)" class="text-zinc-500 hover:text-yellowgreen-neon transition-colors" title="Copy short URL">
                                     <i class="ph-bold ph-copy text-sm"></i>
                                 </button>
                             </div>
@@ -1620,11 +1620,11 @@ require_once __DIR__ . '/includes/header.php';
                                 <span class="text-xs text-zinc-500">clicks</span>
                             </div>
 
-                            <button type="button" onclick="openQrModal('<?= e($shortUrl) ?>', '<?= e($link['short_code']) ?>')" class="w-9 h-9 rounded-xl bg-obsidian border border-white/10 hover:border-yellowgreen/50 text-zinc-300 hover:text-yellowgreen-neon flex items-center justify-center transition-colors" title="QR Code">
+                            <button type="button" id="link-qr-<?= (int)$link['id'] ?>" data-url="<?= e($shortUrl) ?>" data-slug="<?= e($link['short_code']) ?>" onclick="openQrModal(this.dataset.url, this.dataset.slug)" class="w-9 h-9 rounded-xl bg-obsidian border border-white/10 hover:border-yellowgreen/50 text-zinc-300 hover:text-yellowgreen-neon flex items-center justify-center transition-colors" title="QR Code">
                                 <i class="ph-bold ph-qr-code"></i>
                             </button>
 
-                            <a href="<?= e(BASE_URL) ?>/analytics.php?id=<?= (int)$link['id'] ?>" class="w-9 h-9 rounded-xl bg-obsidian border border-white/10 hover:border-yellowgreen/50 text-zinc-300 hover:text-yellowgreen-neon flex items-center justify-center transition-colors" title="Analytics">
+                            <a href="<?= e(BASE_URL) ?>/analytics?id=<?= (int)$link['id'] ?>" class="w-9 h-9 rounded-xl bg-obsidian border border-white/10 hover:border-yellowgreen/50 text-zinc-300 hover:text-yellowgreen-neon flex items-center justify-center transition-colors" title="Analytics">
                                 <i class="ph-bold ph-chart-bar"></i>
                             </a>
 
@@ -1632,7 +1632,16 @@ require_once __DIR__ . '/includes/header.php';
                                 <i class="ph-bold <?= $link['is_active'] ? 'ph-pause' : 'ph-play' ?>" id="toggle-icon-<?= (int)$link['id'] ?>"></i>
                             </button>
 
-                            <button type="button" onclick='openEditModal(<?= (int)$link['id'] ?>, <?= json_encode($link['title'] ?? '') ?>, <?= json_encode($link['original_url']) ?>, <?= json_encode(!empty($link['expires_at']) ? date('Y-m-d\TH:i', strtotime($link['expires_at'])) : '') ?>)' class="w-9 h-9 rounded-xl bg-obsidian border border-white/10 hover:border-yellowgreen/50 text-zinc-300 hover:text-yellowgreen-neon flex items-center justify-center transition-colors" title="Edit">
+                            <button
+                                type="button"
+                                class="edit-link-btn w-9 h-9 rounded-xl bg-obsidian border border-white/10 hover:border-yellowgreen/50 text-zinc-300 hover:text-yellowgreen-neon flex items-center justify-center transition-colors"
+                                data-id="<?= (int)$link['id'] ?>"
+                                data-title="<?= e($link['title'] ?? '') ?>"
+                                data-url="<?= e($link['original_url']) ?>"
+                                data-code="<?= e($link['short_code']) ?>"
+                                data-expiry="<?= e($expiryInputVal) ?>"
+                                title="Edit"
+                            >
                                 <i class="ph-bold ph-pencil-simple"></i>
                             </button>
 
@@ -1648,7 +1657,7 @@ require_once __DIR__ . '/includes/header.php';
         <?php if ($totalPages > 1): ?>
             <div class="flex items-center justify-center gap-2 mt-8">
                 <?php for ($p = 1; $p <= $totalPages; $p++): ?>
-                    <a href="<?= e(BASE_URL) ?>/dashboard.php?page=<?= $p ?>&status=<?= e($statusFilter) ?>&q=<?= e(urlencode($search)) ?>" class="w-9 h-9 rounded-xl flex items-center justify-center text-sm font-medium transition-colors <?= $p === $page ? 'bg-yellowgreen text-obsidian font-bold' : 'bg-surface border border-white/10 text-zinc-400 hover:text-white' ?>">
+                    <a href="<?= e(BASE_URL) ?>/dashboard?page=<?= $p ?>&status=<?= e($statusFilter) ?>&q=<?= e(urlencode($search)) ?>" class="w-9 h-9 rounded-xl flex items-center justify-center text-sm font-medium transition-colors <?= $p === $page ? 'bg-yellowgreen text-obsidian font-bold' : 'bg-surface border border-white/10 text-zinc-400 hover:text-white' ?>">
                         <?= $p ?>
                     </a>
                 <?php endfor; ?>
@@ -1662,24 +1671,38 @@ require_once __DIR__ . '/includes/header.php';
         <button type="button" onclick="closeEditModal()" class="absolute top-5 right-5 w-9 h-9 rounded-xl bg-white/[0.05] hover:bg-white/10 flex items-center justify-center text-zinc-400 hover:text-white">
             <i class="ph-bold ph-x"></i>
         </button>
-        <h3 class="font-wide font-bold text-lg text-white mb-5">Edit Link</h3>
+        <div class="flex items-center gap-2 mb-5">
+            <i class="ph-duotone ph-pencil-simple-line text-yellowgreen-neon text-xl"></i>
+            <h3 class="font-wide font-bold text-lg text-white">Edit Short URL</h3>
+        </div>
+        <div id="editModalError" class="hidden mb-4 px-3.5 py-2.5 rounded-xl bg-red-500/10 border border-red-500/30 text-red-300 text-xs"></div>
         <form id="editLinkForm" class="space-y-4">
             <input type="hidden" id="editLinkId">
             <div>
-                <label class="block text-xs font-wide font-semibold uppercase tracking-wider text-zinc-400 mb-1.5">Title</label>
+                <label for="editLinkTitle" class="block text-xs font-wide font-semibold uppercase tracking-wider text-zinc-400 mb-1.5">Title</label>
                 <input type="text" id="editLinkTitle" maxlength="180" class="w-full px-4 py-3 rounded-xl bg-obsidian border border-white/10 text-sm text-white focus:outline-none focus:border-yellowgreen">
             </div>
             <div>
-                <label class="block text-xs font-wide font-semibold uppercase tracking-wider text-zinc-400 mb-1.5">Destination URL</label>
+                <label for="editLinkCode" class="block text-xs font-wide font-semibold uppercase tracking-wider text-zinc-400 mb-1.5">Short Alias</label>
+                <div class="relative">
+                    <span class="absolute left-3.5 top-1/2 -translate-y-1/2 text-zinc-500 text-xs font-mono">/</span>
+                    <input type="text" id="editLinkCode" maxlength="32" required class="w-full pl-7 pr-4 py-3 rounded-xl bg-obsidian border border-white/10 text-sm text-white focus:outline-none focus:border-yellowgreen">
+                </div>
+            </div>
+            <div>
+                <label for="editLinkUrl" class="block text-xs font-wide font-semibold uppercase tracking-wider text-zinc-400 mb-1.5">Destination URL</label>
                 <input type="text" id="editLinkUrl" required class="w-full px-4 py-3 rounded-xl bg-obsidian border border-white/10 text-sm text-white focus:outline-none focus:border-yellowgreen">
             </div>
             <div>
-                <label class="block text-xs font-wide font-semibold uppercase tracking-wider text-zinc-400 mb-1.5">Expiration (Optional)</label>
-                <input type="datetime-local" id="editLinkExpiry" class="w-full px-4 py-3 rounded-xl bg-obsidian border border-white/10 text-sm text-zinc-200 focus:outline-none focus:border-yellowgreen">
+                <label for="editLinkExpiry" class="block text-xs font-wide font-semibold uppercase tracking-wider text-zinc-400 mb-1.5">Expiration (Optional)</label>
+                <div class="flex items-center gap-2">
+                    <input type="datetime-local" id="editLinkExpiry" class="flex-1 px-4 py-3 rounded-xl bg-obsidian border border-white/10 text-sm text-zinc-200 focus:outline-none focus:border-yellowgreen">
+                    <button type="button" onclick="document.getElementById('editLinkExpiry').value=''" class="px-3 py-3 rounded-xl bg-obsidian border border-white/10 text-xs text-zinc-400 hover:text-white" title="Clear expiration">Clear</button>
+                </div>
             </div>
             <div class="flex justify-end gap-2 pt-2">
-                <button type="button" onclick="closeEditModal()" class="px-4 py-2.5 rounded-xl bg-obsidian border border-white/10 text-sm text-zinc-300">Cancel</button>
-                <button type="submit" class="btn-yg px-5 py-2.5 rounded-xl font-wide font-bold text-sm">Save Changes</button>
+                <button type="button" onclick="closeEditModal()" class="px-4 py-2.5 rounded-xl bg-obsidian border border-white/10 text-sm text-zinc-300 hover:text-white">Cancel</button>
+                <button type="submit" id="editSaveBtn" class="btn-yg px-5 py-2.5 rounded-xl font-wide font-bold text-sm">Save Changes</button>
             </div>
         </form>
     </div>
@@ -1687,7 +1710,8 @@ require_once __DIR__ . '/includes/header.php';
 
 <script>
     const csrfToken = <?= json_encode(csrf_token()) ?>;
-    const apiEndpoint = <?= json_encode(BASE_URL . '/api.php') ?>;
+    const apiEndpoint = <?= json_encode(BASE_URL . '/api') ?>;
+    let activeEditBtn = null;
 
     async function toggleLinkStatus(id) {
         try {
@@ -1739,42 +1763,102 @@ require_once __DIR__ . '/includes/header.php';
         }
     }
 
-    function openEditModal(id, title, url, expiry) {
-        document.getElementById('editLinkId').value = id;
-        document.getElementById('editLinkTitle').value = title;
-        document.getElementById('editLinkUrl').value = url;
-        document.getElementById('editLinkExpiry').value = expiry;
+    function openEditModal(btn) {
+        activeEditBtn = btn;
+        document.getElementById('editModalError').classList.add('hidden');
+        document.getElementById('editLinkId').value = btn.dataset.id;
+        document.getElementById('editLinkTitle').value = btn.dataset.title || '';
+        document.getElementById('editLinkCode').value = btn.dataset.code || '';
+        document.getElementById('editLinkUrl').value = btn.dataset.url || '';
+        document.getElementById('editLinkExpiry').value = btn.dataset.expiry || '';
         document.getElementById('editModal').classList.remove('hidden');
     }
 
     function closeEditModal() {
         document.getElementById('editModal').classList.add('hidden');
+        activeEditBtn = null;
     }
+
+    document.getElementById('linksList')?.addEventListener('click', (e) => {
+        const btn = e.target.closest('.edit-link-btn');
+        if (btn) {
+            openEditModal(btn);
+        }
+    });
 
     document.getElementById('editLinkForm')?.addEventListener('submit', async (e) => {
         e.preventDefault();
+        const errBox = document.getElementById('editModalError');
+        const saveBtn = document.getElementById('editSaveBtn');
+        errBox.classList.add('hidden');
+
         const id = document.getElementById('editLinkId').value;
         const title = document.getElementById('editLinkTitle').value;
-        const original_url = document.getElementById('editLinkUrl').value;
+        const short_code = document.getElementById('editLinkCode').value.trim();
+        const original_url = document.getElementById('editLinkUrl').value.trim();
         const expires_at = document.getElementById('editLinkExpiry').value;
+
+        saveBtn.disabled = true;
+        saveBtn.textContent = 'Saving...';
 
         try {
             const res = await fetch(apiEndpoint, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ action: 'edit', id, title, original_url, expires_at, csrf_token: csrfToken })
+                body: JSON.stringify({ action: 'edit', id, title, short_code, original_url, expires_at, csrf_token: csrfToken })
             });
             const data = await res.json();
             if (!data.ok) {
-                showToast(data.error || 'Update failed', 'error');
+                errBox.textContent = data.error || 'Update failed';
+                errBox.classList.remove('hidden');
                 return;
             }
+
             document.getElementById(`link-title-${id}`).textContent = data.title;
             document.getElementById(`link-url-${id}`).textContent = data.original_url;
+
+            const shortAnchor = document.getElementById(`link-short-${id}`);
+            shortAnchor.href = data.short_url;
+            shortAnchor.textContent = data.short_url;
+
+            const qrBtn = document.getElementById(`link-qr-${id}`);
+            if (qrBtn) {
+                qrBtn.dataset.url = data.short_url;
+                qrBtn.dataset.slug = data.short_code;
+            }
+
+            const expBadge = document.getElementById(`expiry-badge-${id}`);
+            if (expBadge) {
+                if (data.expires_at) {
+                    const expDate = new Date(data.expires_at.replace(' ', 'T'));
+                    const isExpired = expDate.getTime() < Date.now();
+                    expBadge.className = isExpired
+                        ? 'px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-red-500/15 text-red-300 border border-red-500/30'
+                        : 'px-2.5 py-0.5 rounded-full text-[11px] text-zinc-400 bg-obsidian border border-white/10';
+                    expBadge.textContent = isExpired
+                        ? 'Expired'
+                        : 'Exp: ' + expDate.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+                    expBadge.classList.remove('hidden');
+                } else {
+                    expBadge.classList.add('hidden');
+                }
+            }
+
+            if (activeEditBtn) {
+                activeEditBtn.dataset.title = data.title;
+                activeEditBtn.dataset.code = data.short_code;
+                activeEditBtn.dataset.url = data.original_url;
+                activeEditBtn.dataset.expiry = expires_at;
+            }
+
             closeEditModal();
-            showToast('Link updated');
+            showToast('Short URL updated');
         } catch (err) {
-            showToast('Network error', 'error');
+            errBox.textContent = 'Network error. Please try again.';
+            errBox.classList.remove('hidden');
+        } finally {
+            saveBtn.disabled = false;
+            saveBtn.textContent = 'Save Changes';
         }
     });
 
@@ -1788,7 +1872,7 @@ require_once __DIR__ . '/includes/header.php';
 
 ---
 
-### 14. `analytics.php`
+### 13. `analytics.php`
 
 ```php
 <?php
@@ -1815,7 +1899,7 @@ if ($selectedId > 0) {
     }
     if (!$selectedLink) {
         set_flash('error', 'Link not found.');
-        header('Location: ' . BASE_URL . '/analytics.php');
+        header('Location: ' . BASE_URL . '/analytics');
         exit;
     }
 }
@@ -1834,16 +1918,12 @@ $dailyStmt = $pdo->prepare("
 $dailyStmt->execute([$filterParam]);
 $rawDaily = $dailyStmt->fetchAll(PDO::FETCH_KEY_PAIR);
 
-$chartDays = [];
-$maxHits = 1;
+$chartLabels = [];
+$chartValues = [];
 for ($i = 6; $i >= 0; $i--) {
     $dateKey = date('Y-m-d', strtotime("-$i days"));
-    $label = date('D', strtotime($dateKey));
-    $hits = (int)($rawDaily[$dateKey] ?? 0);
-    if ($hits > $maxHits) {
-        $maxHits = $hits;
-    }
-    $chartDays[] = ['date' => $dateKey, 'label' => $label, 'hits' => $hits];
+    $chartLabels[] = date('M j', strtotime($dateKey));
+    $chartValues[] = (int)($rawDaily[$dateKey] ?? 0);
 }
 
 $deviceStmt = $pdo->prepare("
@@ -1879,12 +1959,13 @@ $logsStmt = $pdo->prepare("
 $logsStmt->execute([$filterParam]);
 $recentLogs = $logsStmt->fetchAll();
 
-$totalWindowClicks = array_sum(array_column($chartDays, 'hits'));
-$totalDevicesClicks = max(1, array_sum(array_column($devices, 'hits')));
+$totalWindowClicks = array_sum($chartValues);
 
-$pageTitle = 'Analytics — AXON';
+$pageTitle = 'Analytics — PageGD ShortURL';
 require_once __DIR__ . '/includes/header.php';
 ?>
+
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
 
 <section class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10">
     <div class="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-8">
@@ -1901,7 +1982,7 @@ require_once __DIR__ . '/includes/header.php';
             <?php endif; ?>
         </div>
 
-        <form method="GET" action="<?= e(BASE_URL) ?>/analytics.php" class="flex items-center gap-2">
+        <form method="GET" action="<?= e(BASE_URL) ?>/analytics" class="flex items-center gap-2">
             <select name="id" onchange="this.form.submit()" class="px-4 py-2.5 rounded-xl bg-surface border border-white/10 text-sm text-white focus:outline-none focus:border-yellowgreen">
                 <option value="0" <?= $selectedId === 0 ? 'selected' : '' ?>>All Short Links</option>
                 <?php foreach ($userLinks as $ul): ?>
@@ -1922,109 +2003,231 @@ require_once __DIR__ . '/includes/header.php';
                 </div>
                 <span class="px-3 py-1 rounded-full bg-yellowgreen/10 border border-yellowgreen/30 text-yellowgreen-neon text-xs font-semibold">Live</span>
             </div>
-
-            <div class="grid grid-cols-7 gap-3 items-end h-52 pt-4">
-                <?php foreach ($chartDays as $day): ?>
-                    <?php $heightPct = max(6, (int)round(($day['hits'] / $maxHits) * 100)); ?>
-                    <div class="flex flex-col items-center gap-2 h-full justify-end group">
-                        <span class="text-[11px] font-wide font-bold text-zinc-400 group-hover:text-yellowgreen-neon transition-colors"><?= $day['hits'] ?></span>
-                        <div class="w-full max-w-[44px] bg-obsidian rounded-xl p-1 h-36 flex items-end border border-white/[0.05]">
-                            <div style="height: <?= $heightPct ?>%;" class="w-full rounded-lg bg-gradient-to-t from-yellowgreen-moss via-yellowgreen to-yellowgreen-neon transition-all duration-500 group-hover:shadow-[0_0_20px_rgba(180,240,60,0.45)]"></div>
-                        </div>
-                        <span class="text-xs text-zinc-500 font-medium"><?= e($day['label']) ?></span>
-                    </div>
-                <?php endforeach; ?>
+            <div class="relative h-72 w-full">
+                <canvas id="velocityChart"></canvas>
             </div>
         </div>
 
-        <div class="space-y-6">
-            <div class="bg-surface/90 border border-white/[0.07] rounded-3xl p-6">
-                <h2 class="font-wide font-bold text-base text-white mb-4 flex items-center gap-2">
-                    <i class="ph-duotone ph-devices text-yellowgreen-neon text-lg"></i>
-                    <span>Devices</span>
-                </h2>
-                <?php if (empty($devices)): ?>
-                    <p class="text-xs text-zinc-500">No device telemetry recorded yet.</p>
-                <?php else: ?>
-                    <div class="space-y-3">
-                        <?php foreach ($devices as $dev): ?>
-                            <?php $pct = (int)round(($dev['hits'] / $totalDevicesClicks) * 100); ?>
-                            <div>
-                                <div class="flex justify-between text-xs mb-1">
-                                    <span class="text-zinc-300 font-medium"><?= e($dev['device_type']) ?></span>
-                                    <span class="text-yellowgreen-neon font-semibold"><?= $pct ?>% (<?= (int)$dev['hits'] ?>)</span>
-                                </div>
-                                <div class="w-full h-2 rounded-full bg-obsidian overflow-hidden">
-                                    <div style="width: <?= $pct ?>%;" class="h-full bg-yellowgreen rounded-full"></div>
-                                </div>
-                            </div>
-                        <?php endforeach; ?>
-                    </div>
-                <?php endif; ?>
-            </div>
-
-            <div class="bg-surface/90 border border-white/[0.07] rounded-3xl p-6">
-                <h2 class="font-wide font-bold text-base text-white mb-4 flex items-center gap-2">
-                    <i class="ph-duotone ph-browsers text-yellowgreen-neon text-lg"></i>
-                    <span>Browsers</span>
-                </h2>
-                <?php if (empty($browsers)): ?>
-                    <p class="text-xs text-zinc-500">No browser telemetry recorded yet.</p>
-                <?php else: ?>
-                    <div class="flex flex-wrap gap-2">
-                        <?php foreach ($browsers as $br): ?>
-                            <span class="px-3 py-1.5 rounded-xl bg-obsidian border border-white/10 text-xs text-zinc-200 inline-flex items-center gap-2">
-                                <span><?= e($br['browser']) ?></span>
-                                <span class="text-yellowgreen-neon font-bold"><?= (int)$br['hits'] ?></span>
-                            </span>
-                        <?php endforeach; ?>
-                    </div>
-                <?php endif; ?>
-            </div>
+        <div class="bg-surface/90 border border-white/[0.07] rounded-3xl p-6 flex flex-col">
+            <h2 class="font-wide font-bold text-lg text-white mb-1 flex items-center gap-2">
+                <i class="ph-duotone ph-devices text-yellowgreen-neon text-xl"></i>
+                <span>Devices</span>
+            </h2>
+            <p class="text-xs text-zinc-500 mb-4">Traffic share by device category</p>
+            <?php if (empty($devices)): ?>
+                <div class="flex-1 flex items-center justify-center text-xs text-zinc-500 py-12">No device telemetry recorded yet.</div>
+            <?php else: ?>
+                <div class="relative flex-1 min-h-[220px]">
+                    <canvas id="devicesChart"></canvas>
+                </div>
+            <?php endif; ?>
         </div>
     </div>
 
-    <div class="bg-surface/90 border border-white/[0.07] rounded-3xl p-6">
-        <h2 class="font-wide font-bold text-lg text-white mb-4">Recent Click Events</h2>
-        <?php if (empty($recentLogs)): ?>
-            <p class="text-sm text-zinc-500">Clicks will appear here in real time when visitors follow your short links.</p>
-        <?php else: ?>
-            <div class="overflow-x-auto">
-                <table class="w-full text-left text-sm">
-                    <thead>
-                        <tr class="border-b border-white/[0.07] text-xs uppercase tracking-wider text-zinc-500">
-                            <th class="pb-3 pr-4">Slug</th>
-                            <th class="pb-3 pr-4">Device</th>
-                            <th class="pb-3 pr-4">Browser</th>
-                            <th class="pb-3 pr-4">Referrer</th>
-                            <th class="pb-3 pr-4">IP</th>
-                            <th class="pb-3">Timestamp</th>
-                        </tr>
-                    </thead>
-                    <tbody class="divide-y divide-white/[0.05]">
-                        <?php foreach ($recentLogs as $log): ?>
-                            <tr class="hover:bg-white/[0.02]">
-                                <td class="py-3 pr-4 font-wide font-semibold text-yellowgreen-neon">/<?= e($log['short_code']) ?></td>
-                                <td class="py-3 pr-4 text-zinc-300"><?= e($log['device_type']) ?></td>
-                                <td class="py-3 pr-4 text-zinc-300"><?= e($log['browser']) ?></td>
-                                <td class="py-3 pr-4 text-zinc-400 max-w-[200px] truncate"><?= e($log['referer'] ?: 'Direct') ?></td>
-                                <td class="py-3 pr-4 text-zinc-500 font-mono text-xs"><?= e($log['ip_address'] ?: '—') ?></td>
-                                <td class="py-3 text-zinc-400 text-xs"><?= e(date('M j, Y H:i', strtotime($log['clicked_at']))) ?></td>
+    <div class="grid grid-cols-1 lg:grid-cols-3 gap-6 mb-8">
+        <div class="bg-surface/90 border border-white/[0.07] rounded-3xl p-6">
+            <h2 class="font-wide font-bold text-lg text-white mb-1 flex items-center gap-2">
+                <i class="ph-duotone ph-browsers text-yellowgreen-neon text-xl"></i>
+                <span>Browsers</span>
+            </h2>
+            <p class="text-xs text-zinc-500 mb-4">Clicks grouped by browser engine</p>
+            <?php if (empty($browsers)): ?>
+                <div class="py-10 text-center text-xs text-zinc-500">No browser telemetry recorded yet.</div>
+            <?php else: ?>
+                <div class="relative h-60 w-full">
+                    <canvas id="browsersChart"></canvas>
+                </div>
+            <?php endif; ?>
+        </div>
+
+        <div class="lg:col-span-2 bg-surface/90 border border-white/[0.07] rounded-3xl p-6">
+            <h2 class="font-wide font-bold text-lg text-white mb-4">Recent Click Events</h2>
+            <?php if (empty($recentLogs)): ?>
+                <p class="text-sm text-zinc-500">Clicks will appear here in real time when visitors follow your short links.</p>
+            <?php else: ?>
+                <div class="overflow-x-auto">
+                    <table class="w-full text-left text-sm">
+                        <thead>
+                            <tr class="border-b border-white/[0.07] text-xs uppercase tracking-wider text-zinc-500">
+                                <th class="pb-3 pr-4">Slug</th>
+                                <th class="pb-3 pr-4">Device</th>
+                                <th class="pb-3 pr-4">Browser</th>
+                                <th class="pb-3 pr-4">Referrer</th>
+                                <th class="pb-3 pr-4">IP</th>
+                                <th class="pb-3">Timestamp</th>
                             </tr>
-                        <?php endforeach; ?>
-                    </tbody>
-                </table>
-            </div>
-        <?php endif; ?>
+                        </thead>
+                        <tbody class="divide-y divide-white/[0.05]">
+                            <?php foreach ($recentLogs as $log): ?>
+                                <tr class="hover:bg-white/[0.02]">
+                                    <td class="py-3 pr-4 font-wide font-semibold text-yellowgreen-neon">/<?= e($log['short_code']) ?></td>
+                                    <td class="py-3 pr-4 text-zinc-300"><?= e($log['device_type']) ?></td>
+                                    <td class="py-3 pr-4 text-zinc-300"><?= e($log['browser']) ?></td>
+                                    <td class="py-3 pr-4 text-zinc-400 max-w-[160px] truncate"><?= e($log['referer'] ?: 'Direct') ?></td>
+                                    <td class="py-3 pr-4 text-zinc-500 font-mono text-xs"><?= e($log['ip_address'] ?: '—') ?></td>
+                                    <td class="py-3 text-zinc-400 text-xs whitespace-nowrap"><?= e(date('M j, H:i', strtotime($log['clicked_at']))) ?></td>
+                                </tr>
+                            <?php endforeach; ?>
+                        </tbody>
+                    </table>
+                </div>
+            <?php endif; ?>
+        </div>
     </div>
 </section>
+
+<script>
+    Chart.defaults.color = '#9ca3af';
+    Chart.defaults.font.family = '"DM Sans", sans-serif';
+
+    const velocityCtx = document.getElementById('velocityChart').getContext('2d');
+    const velocityGradient = velocityCtx.createLinearGradient(0, 0, 0, 280);
+    velocityGradient.addColorStop(0, 'rgba(180, 240, 60, 0.36)');
+    velocityGradient.addColorStop(1, 'rgba(180, 240, 60, 0.0)');
+
+    new Chart(velocityCtx, {
+        type: 'line',
+        data: {
+            labels: <?= json_encode($chartLabels) ?>,
+            datasets: [{
+                label: 'Clicks',
+                data: <?= json_encode($chartValues) ?>,
+                borderColor: '#B4F03C',
+                backgroundColor: velocityGradient,
+                borderWidth: 3,
+                fill: true,
+                tension: 0.38,
+                pointBackgroundColor: '#050505',
+                pointBorderColor: '#B4F03C',
+                pointBorderWidth: 2.5,
+                pointRadius: 5,
+                pointHoverRadius: 7,
+                pointHoverBackgroundColor: '#B4F03C'
+            }]
+        },
+        options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            interaction: { mode: 'index', intersect: false },
+            plugins: {
+                legend: { display: false },
+                tooltip: {
+                    backgroundColor: '#111411',
+                    titleColor: '#ffffff',
+                    bodyColor: '#B4F03C',
+                    borderColor: 'rgba(154, 205, 50, 0.35)',
+                    borderWidth: 1,
+                    padding: 12,
+                    cornerRadius: 12
+                }
+            },
+            scales: {
+                x: {
+                    grid: { color: 'rgba(255, 255, 255, 0.04)' },
+                    border: { display: false }
+                },
+                y: {
+                    beginAtZero: true,
+                    ticks: { precision: 0 },
+                    grid: { color: 'rgba(255, 255, 255, 0.06)' },
+                    border: { display: false }
+                }
+            }
+        }
+    });
+
+    const devicesData = <?= json_encode($devices) ?>;
+    if (devicesData.length > 0) {
+        new Chart(document.getElementById('devicesChart'), {
+            type: 'doughnut',
+            data: {
+                labels: devicesData.map(d => d.device_type),
+                datasets: [{
+                    data: devicesData.map(d => Number(d.hits)),
+                    backgroundColor: ['#B4F03C', '#9ACD32', '#6B8E23', '#364A12'],
+                    borderColor: '#111411',
+                    borderWidth: 4,
+                    hoverOffset: 6
+                }]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                cutout: '68%',
+                plugins: {
+                    legend: {
+                        position: 'bottom',
+                        labels: { padding: 16, usePointStyle: true, pointStyle: 'circle', color: '#e4e4e7' }
+                    },
+                    tooltip: {
+                        backgroundColor: '#111411',
+                        titleColor: '#ffffff',
+                        bodyColor: '#B4F03C',
+                        borderColor: 'rgba(154, 205, 50, 0.35)',
+                        borderWidth: 1,
+                        padding: 10,
+                        cornerRadius: 10
+                    }
+                }
+            }
+        });
+    }
+
+    const browsersData = <?= json_encode($browsers) ?>;
+    if (browsersData.length > 0) {
+        new Chart(document.getElementById('browsersChart'), {
+            type: 'bar',
+            data: {
+                labels: browsersData.map(b => b.browser),
+                datasets: [{
+                    label: 'Clicks',
+                    data: browsersData.map(b => Number(b.hits)),
+                    backgroundColor: '#9ACD32',
+                    hoverBackgroundColor: '#B4F03C',
+                    borderRadius: 8,
+                    barThickness: 20
+                }]
+            },
+            options: {
+                indexAxis: 'y',
+                responsive: true,
+                maintainAspectRatio: false,
+                plugins: {
+                    legend: { display: false },
+                    tooltip: {
+                        backgroundColor: '#111411',
+                        titleColor: '#ffffff',
+                        bodyColor: '#B4F03C',
+                        borderColor: 'rgba(154, 205, 50, 0.35)',
+                        borderWidth: 1,
+                        padding: 10,
+                        cornerRadius: 10
+                    }
+                },
+                scales: {
+                    x: {
+                        beginAtZero: true,
+                        ticks: { precision: 0 },
+                        grid: { color: 'rgba(255, 255, 255, 0.05)' },
+                        border: { display: false }
+                    },
+                    y: {
+                        grid: { display: false },
+                        border: { display: false },
+                        ticks: { color: '#e4e4e7' }
+                    }
+                }
+            }
+        });
+    }
+</script>
 
 <?php require_once __DIR__ . '/includes/footer.php'; ?>
 ```
 
 ---
 
-### 15. `profile.php`
+### 14. `profile.php`
 
 ```php
 <?php
@@ -2042,7 +2245,7 @@ if (isset($_GET['export']) && $_GET['export'] === 'csv') {
     $rows = $stmt->fetchAll();
 
     header('Content-Type: text/csv; charset=utf-8');
-    header('Content-Disposition: attachment; filename="axon-links-' . date('Ymd') . '.csv"');
+    header('Content-Disposition: attachment; filename="pagegd-links-' . date('Ymd') . '.csv"');
     $out = fopen('php://output', 'w');
     fputcsv($out, ['Short URL', 'Destination URL', 'Title', 'Clicks', 'Active', 'Expires At', 'Created At']);
     foreach ($rows as $row) {
@@ -2105,11 +2308,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             }
         }
     }
-    header('Location: ' . BASE_URL . '/profile.php');
+    header('Location: ' . BASE_URL . '/profile');
     exit;
 }
 
-$pageTitle = 'Account Settings — AXON';
+$pageTitle = 'Account Settings — PageGD ShortURL';
 require_once __DIR__ . '/includes/header.php';
 ?>
 
@@ -2119,7 +2322,7 @@ require_once __DIR__ . '/includes/header.php';
             <h1 class="font-wide font-extrabold text-2xl sm:text-3xl text-white">Account Settings</h1>
             <p class="text-sm text-zinc-400 mt-1">Manage your profile, security credentials, and link data.</p>
         </div>
-        <a href="<?= e(BASE_URL) ?>/profile.php?export=csv" class="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-surface border border-yellowgreen/30 text-yellowgreen-neon hover:bg-yellowgreen/10 text-sm font-semibold transition-colors self-start">
+        <a href="<?= e(BASE_URL) ?>/profile?export=csv" class="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-surface border border-yellowgreen/30 text-yellowgreen-neon hover:bg-yellowgreen/10 text-sm font-semibold transition-colors self-start">
             <i class="ph-bold ph-export"></i>
             <span>Export Links (CSV)</span>
         </a>
@@ -2131,7 +2334,7 @@ require_once __DIR__ . '/includes/header.php';
                 <i class="ph-duotone ph-user-circle text-yellowgreen-neon text-xl"></i>
                 <span>Profile Information</span>
             </h2>
-            <form method="POST" action="<?= e(BASE_URL) ?>/profile.php" class="space-y-4">
+            <form method="POST" action="<?= e(BASE_URL) ?>/profile" class="space-y-4">
                 <input type="hidden" name="csrf_token" value="<?= e(csrf_token()) ?>">
                 <input type="hidden" name="action" value="update_profile">
                 <div>
@@ -2151,7 +2354,7 @@ require_once __DIR__ . '/includes/header.php';
                 <i class="ph-duotone ph-lock-key text-yellowgreen-neon text-xl"></i>
                 <span>Security Password</span>
             </h2>
-            <form method="POST" action="<?= e(BASE_URL) ?>/profile.php" class="space-y-4">
+            <form method="POST" action="<?= e(BASE_URL) ?>/profile" class="space-y-4">
                 <input type="hidden" name="csrf_token" value="<?= e(csrf_token()) ?>">
                 <input type="hidden" name="action" value="change_password">
                 <div>
@@ -2177,7 +2380,7 @@ require_once __DIR__ . '/includes/header.php';
 
 ---
 
-### 16. `redirect.php`
+### 15. `redirect.php`
 
 ```php
 <?php
@@ -2202,7 +2405,7 @@ if ($code !== '') {
             $statusCode = 410;
         } elseif (!empty($link['expires_at']) && strtotime($link['expires_at']) < time()) {
             $statusTitle = 'Link Expired';
-            $statusMessage = 'This short link has reached its scheduled expiration date.';
+            $statusMessage = 'This temporary or scheduled short link has expired.';
             $statusCode = 410;
         } else {
             $pdo->prepare('UPDATE short_urls SET clicks = clicks + 1 WHERE id = ?')->execute([(int)$link['id']]);
@@ -2225,7 +2428,7 @@ if ($code !== '') {
 }
 
 http_response_code($statusCode);
-$pageTitle = $statusTitle . ' — AXON';
+$pageTitle = $statusTitle . ' — PageGD ShortURL';
 require_once __DIR__ . '/includes/header.php';
 ?>
 
@@ -2237,9 +2440,9 @@ require_once __DIR__ . '/includes/header.php';
         <div class="font-wide font-extrabold text-5xl text-yellowgreen-neon mb-2"><?= $statusCode ?></div>
         <h1 class="font-wide font-bold text-2xl text-white mb-3"><?= e($statusTitle) ?></h1>
         <p class="text-sm text-zinc-400 leading-relaxed mb-7"><?= e($statusMessage) ?></p>
-        <a href="<?= e(BASE_URL) ?>/index.php" class="btn-yg inline-flex items-center gap-2 px-6 py-3 rounded-xl font-wide font-bold text-sm">
+        <a href="<?= e(BASE_URL) ?>/" class="btn-yg inline-flex items-center gap-2 px-6 py-3 rounded-xl font-wide font-bold text-sm">
             <i class="ph-bold ph-house"></i>
-            <span>Return to AXON</span>
+            <span>Return to PageGD ShortURL</span>
         </a>
     </div>
 </section>
@@ -2249,11 +2452,10 @@ require_once __DIR__ . '/includes/header.php';
 
 ---
 
-### Quick Setup Instructions
-
-1. Import `database.sql` into your MySQL server.
-2. Update `DB_HOST`, `DB_NAME`, `DB_USER`, and `DB_PASS` inside `config/database.php`.
-3. Run via **Apache** (`mod_rewrite` enabled for `.htaccess`) or start locally using PHP's built-in server with the included router:
-   ```bash
-   php -S localhost:8000 router.php
-   ```
+### Summary of Updates Applied
+- **Removed `v2.0` badge** and renamed the entire platform to **PageGD ShortURL**.
+- **Auth-gated Custom Aliases & 7-Day Temporary Links**: Anonymous visitors receive a random 5-character alphanumeric alias that automatically expires in 7 days (unless they sign up/sign in to claim them), while authenticated users can specify custom aliases and keep links permanently.
+- **Extensionless URLs**: `.htaccess`, `router.php`, and all internal links/redirects/API endpoints use `/login`, `/register`, `/dashboard`, `/analytics`, `/profile`, `/logout`, and `/api` without `.php`.
+- **Chart.js Analytics**: Replaced CSS bars with interactive Chart.js v4 graphs (7-Day Click Velocity Area Line Chart, Device Doughnut Chart, and Browser Horizontal Bar Chart) [1].
+- **Custom Circular QR Codes**: Integrated `qr-code-styling` with `dotsOptions.type = 'dots'`, smooth concentric circular finder patterns (`cornersSquareOptions.type = 'dot'` + `cornersDotOptions.type = 'dot'`), and the centered PageGD ShortURL vector emblem [2].
+- **Dashboard Form & Edit Modal Fix**: Removed the date input from the create form and rebuilt the Edit modal using clean `data-*` attributes, event delegation, inline error reporting, alias editing support, and live DOM updates.
